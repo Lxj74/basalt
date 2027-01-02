@@ -574,6 +574,12 @@ def _read_office(data: bytes, name: str, kind: str, main: str) -> tuple[str, str
         raise ValueError(f"document {name!r} could not be read as a {kind} file: {e}") from None
 
 
+class _OfficeTreeBuilder(ElementTree.TreeBuilder):
+    def doctype(self, name, pubid, system):
+        # Office parts forbid DTDs. Entity expansion would bypass the unpacked byte limit.
+        raise ValueError("an Office XML part cannot contain a DOCTYPE")
+
+
 def _xml(z: zipfile.ZipFile, path: str, state: list[int] | None = None):
     if state is not None:
         state[1] += 1
@@ -596,7 +602,7 @@ def _xml(z: zipfile.ZipFile, path: str, state: list[int] | None = None):
         raise ValueError(f"an Office file is larger than {MAX_OFFICE_BYTES >> 20} MiB unpacked")
     if b"http://purl.oclc.org/ooxml/" in raw:
         raw = _STRICT_TAG.sub(lambda m: _STRICT.sub(rb"\1http://schemas.openxmlformats.org/\2/2006/", m[1]) if m[1] else m[0], raw)
-    return ElementTree.fromstring(raw)
+    return ElementTree.fromstring(raw, parser=ElementTree.XMLParser(target=_OfficeTreeBuilder()))
 
 
 def _resolve_ooxml_target(base: str, target: str) -> str:
